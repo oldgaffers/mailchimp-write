@@ -18,7 +18,7 @@ def update_mailchimp(action, record):
     crud(client, list, record)
   elif action == 'changed':
     # print('change', record)
-    crud(client, list, record['after'])
+    crud(client, list, record)
   elif action == 'deleted':
     # print('delete', record)
     archive(client, list, record)
