@@ -30,4 +30,43 @@ Resources:
         SQS:
           Type: SQS
           Properties:
-            Queue: !Sub arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:mailchimp-with-delay
+            Queue: !GetAtt q.Arn
+  q:
+    Type: 'AWS::SQS::Queue'
+    Properties:
+      QueueName: mailchimp-changes.fifo
+      FifoQueue: true
+      VisibilityTimeout: 3600
+      DelaySeconds: 5
+      ReceiveMessageWaitTimeSeconds: 20
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt dlq.Arn
+        maxReceiveCount: 5
+  dlq:
+    Type: 'AWS::SQS::Queue'
+    Properties:
+      QueueName: mailchimp-changes-dlq.fifo
+      FifoQueue: true
+  qp:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: 
+        - !Ref q
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: sns.amazonaws.com
+            Action: SQS:SendMessage
+            Resource: !GetAtt q.Arn
+            Condition:
+              ArnLike:
+                aws:SourceArn: !Sub arn:aws:sns:${AWS::Region}:${AWS::AccountId}:gold.fifo
+  subscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      Protocol: 'sqs'
+      RawMessageDelivery: true
+      Endpoint: !GetAtt q.Arn
+      TopicArn: !Sub arn:aws:sns:${AWS::Region}:${AWS::AccountId}:gold.fifo
