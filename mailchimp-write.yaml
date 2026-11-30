@@ -14,7 +14,7 @@ Resources:
       MemorySize: 128
       Timeout: 60
       Handler: mailchimp_write.lambda_function.lambda_handler
-      Runtime: python3.13
+      Runtime: python3.15
       Architectures:
         - arm64
       EphemeralStorage:
@@ -31,6 +31,7 @@ Resources:
           Type: SQS
           Properties:
             Queue: !GetAtt q.Arn
+            BatchSize: 1
   q:
     Type: 'AWS::SQS::Queue'
     Properties:
