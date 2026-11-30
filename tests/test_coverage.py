@@ -1,0 +1,403 @@
+import json
+import unittest
+from unittest.mock import MagicMock, patch
+
+from mailchimp_marketing.api_client import ApiClientError
+from mailchimp_write import addresses
+from mailchimp_write import audience_data
+from mailchimp_write import lambda_function
+from mailchimp_write import mailchimp
+from mailchimp_write import payment
+from mailchimp_write import sync
+
+
+class AddressTests(unittest.TestCase):
+    def member(self, **changes):
+        member = {
+            'Country': 'United Kingdom',
+            'Address1': ' 10 ',
+            'Address2': '',
+            'Address3': '',
+            'Town': ' Bristol ',
+            'County': '',
+            'Postcode': 'BS1 1AA',
+        }
+        member.update(changes)
+        return member
+
+    def test_tidy_and_address(self):
+        self.assertEqual(addresses.tidy(' 10  High   Street '), '10 High Street')
+        self.assertEqual(addresses.tidy(123), '123')
+
+        result = addresses.address(self.member(Address2='Flat 2'))
+        self.assertEqual(result['addr1'], '10, Flat 2')
+        self.assertEqual(result['city'], 'Bristol')
+        self.assertEqual(result['country'], 'GB')
+
+    def test_country_formats(self):
+        self.assertEqual(addresses.country(self.member(Country='')), 'GB')
+        self.assertEqual(addresses.country(self.member(Country='US')), 'US')
+        self.assertEqual(addresses.country(self.member(Country='USA')), 'US')
+        self.assertEqual(addresses.country(self.member(Country='Ireland')), 'IE')
+
+    def test_address_special_country_formats(self):
+        france = addresses.address(self.member(
+            Country='France',
+            Postcode='',
+            Address2='75001 Paris',
+            Town='75002 Lyon',
+        ))
+        self.assertEqual(france['zip'], '75002')
+        self.assertEqual(france['city'], 'Lyon')
+
+        usa = addresses.address(self.member(
+            Country='USA',
+            County='',
+            Postcode='CA 90210',
+        ))
+        self.assertEqual(usa['state'], 'CA')
+        self.assertEqual(usa['zip'], '90210')
+
+        australia = addresses.address(self.member(
+            Country='Australia',
+            County='',
+            Postcode='NSW 2000',
+        ))
+        self.assertEqual(australia['state'], 'NSW')
+        self.assertEqual(australia['zip'], '2000')
+
+    def test_address1_and_empty_address(self):
+        member = self.member(Address2='Flat 2', Address3='Building')
+        self.assertIn('10', addresses.address1(member))
+        self.assertIn('Bristol', addresses.address1(member))
+        self.assertEqual(addresses.empty_address(), {
+            'addr1': '',
+            'addr2': '',
+            'city': '',
+            'state': '',
+            'zip': '',
+            'country': '',
+        })
+
+    def test_add_address_with_complete_address(self):
+        merge_fields = {}
+        addresses.add_address(merge_fields, self.member())
+        self.assertIn('ADDRESS', merge_fields)
+
+    def test_address_fallbacks_for_netherlands_eire_and_country_lookup(self):
+        dutch = addresses.address(self.member(
+            Country='Netherlands',
+            Postcode='',
+            Address2='',
+            Address3=' 1234 AB ',
+        ))
+        self.assertEqual(dutch['zip'], '1234 AB')
+
+        eire = addresses.address(self.member(
+            Country='Eire',
+            Postcode='',
+            Town='Dublin 4',
+        ))
+        self.assertEqual(eire['zip'], 'D04')
+
+        merge_fields = {}
+        incomplete = self.member(Address1='', Town='', Postcode='')
+        addresses.add_address(merge_fields, incomplete)
+        self.assertIn('ADDRESS', merge_fields)
+
+    def test_country_lookup_by_name(self):
+        self.assertEqual(addresses.country(self.member(Country='Germany')), 'DE')
+
+
+class PaymentTests(unittest.TestCase):
+    def test_payment_method_is_set_and_missing_is_reported(self):
+        interests = {}
+        member = {'Payment Method': 'BACS'}
+        audience = {'Payment Method': {'BACS': 'Direct Debit', 'Card': 'Card'}}
+
+        payment.add_payment_methods(interests, member, audience)
+        self.assertEqual(interests, {
+            'Direct Debit': True,
+            'Card': False,
+        })
+
+
+class AudienceDataTests(unittest.TestCase):
+    def test_get_audience_data_collects_categories_and_interests(self):
+        client = MagicMock()
+        client.lists.get_list_interest_categories.return_value = {
+            'categories': [{'title': 'Status', 'id': 'status-id'}]
+        }
+        client.lists.list_interest_category_interests.return_value = {
+            'interests': [{'name': 'Active', 'id': 'active-id'}]
+        }
+
+        result = audience_data.get_audience_data(
+            client,
+            'list-id',
+            {'Status': 'Active'},
+        )
+
+        self.assertEqual(result['Status'], {'Active': 'active-id'})
+        self.assertEqual(result['categories'], {'Status': 'status-id'})
+
+    def test_add_new_values_creates_missing_interest(self):
+        client = MagicMock()
+        client.lists.get_list_interest_categories.return_value = {
+            'categories': [{'title': 'Status', 'id': 'status-id'}]
+        }
+        client.lists.list_interest_category_interests.return_value = {
+            'interests': [{'name': 'Left OGA', 'id': 'left-id'}]
+        }
+
+        audience_data.add_new_values(
+            client,
+            'list-id',
+            {'Status': 'Active'},
+        )
+
+        client.lists.create_interest_category_interest.assert_called_once_with(
+            'list-id',
+            'status-id',
+            {'name': 'Active'},
+        )
+
+
+class LambdaAndMailchimpTests(unittest.TestCase):
+    def test_lambda_update_dispatches_insert_and_unknown_actions(self):
+        message = {'eventName': 'INSERT', 'newImage': {'ID': '123'}}
+        event = {'Records': [{'body': json.dumps(message)}]}
+
+        with patch.object(lambda_function, 'update_mailchimp') as update_mailchimp:
+            lambda_function.update('INSERT', None, {'ID': '123'})
+            lambda_function.update('REMOVE', {'ID': '123'}, None)
+            lambda_function.update('OTHER', None, None)
+            lambda_function.lambda_handler(event, None)
+
+        self.assertGreaterEqual(update_mailchimp.call_count, 3)
+
+    def test_update_mailchimp_configures_client_and_dispatches(self):
+        record = {'ID': '123'}
+        client = MagicMock()
+
+        with patch.dict('os.environ', {
+            'API_KEY': 'key',
+            'SERVER': 'us10',
+            'AUDIENCE': 'Members',
+        }), patch.object(mailchimp, 'get_client', return_value=client), \
+           patch.object(mailchimp, 'getlistid', return_value='list-id'), \
+           patch.object(mailchimp, 'crud') as crud:
+            mailchimp.update_mailchimp('added', record)
+
+        client.set_config.assert_called_once_with({
+            'api_key': 'key',
+            'server': 'us10',
+        })
+        crud.assert_called_once_with(client, 'list-id', record)
+
+    def test_update_mailchimp_dispatches_delete_and_audit(self):
+        record = {'ID': '123'}
+        client = MagicMock()
+
+        with patch.dict('os.environ', {
+            'API_KEY': 'key',
+            'SERVER': 'us10',
+            'AUDIENCE': 'Members',
+        }), patch.object(mailchimp, 'get_client', return_value=client), \
+           patch.object(mailchimp, 'getlistid', return_value='list-id'), \
+           patch.object(mailchimp, 'archive') as archive, \
+           patch.object(mailchimp, 'audit') as audit:
+            mailchimp.update_mailchimp('deleted', record)
+            mailchimp.update_mailchimp('audit', record)
+
+        archive.assert_called_once_with(client, 'list-id', record)
+        audit.assert_called_once_with(client, 'list-id', record)
+
+
+class AdditionalSyncTests(unittest.TestCase):
+    def test_delete_uses_md5_key(self):
+        client = MagicMock()
+        sync.delete(client, 'list-id', ' Person@Example.com ')
+        client.lists.delete_list_member.assert_called_once_with(
+            'list-id',
+            sync.mc_key('Person@Example.com'),
+        )
+
+    def test_add_statuses_uses_not_paid_for_missing_status(self):
+        interests = {}
+        member = {'Status': 'Unknown', 'Membership Type': None}
+        audience = {'Status': {'Not Paid': 'Not Paid Interest', 'Active': 'Active Interest'}}
+        sync.add_statuses(interests, member, audience)
+        self.assertEqual(interests, {
+            'Not Paid Interest': True,
+            'Active Interest': False,
+        })
+
+    def test_archive_handles_missing_at_symbol(self):
+        client = MagicMock()
+        sync.archive(client, 'list-id', {'ID': '123', 'Email': 'invalid'})
+        client.lists.delete_list_member.assert_called_once_with(
+            'list-id',
+            sync.mc_key('invalid'),
+        )
+
+    def test_search_handles_api_error(self):
+        client = MagicMock()
+        client.searchMembers.search.side_effect = ApiClientError(
+            json.dumps({'title': 'Not Found'})
+        )
+        self.assertEqual(sync.search(client, 'list-id', 'Pat Smith'), [])
+
+    def test_delete_old_email_removes_other_matches(self):
+        member = {'ID': '123'}
+        matches = [
+            {'email_address': 'old@example.com', 'merge_fields': {'GOLD': 123}},
+            {'email_address': 'keep@example.com', 'merge_fields': {'GOLD': 123}},
+        ]
+
+        with patch.object(sync, 'entries_for_member', return_value=matches), \
+             patch.object(sync, 'delete') as delete:
+            sync.delete_old_email(MagicMock(), 'list-id', 'keep@example.com', member)
+
+        delete.assert_called_once()
+        self.assertEqual(delete.call_args.args[2], 'old@example.com')
+
+    def test_add_calls_mailchimp_with_payload(self):
+        client = MagicMock()
+        member = {'ID': '123', 'Email': 'pat@example.com'}
+
+        with patch.object(sync, 'build_data', return_value={
+            'merge_fields': {'ADDRESS': {'city': 'Bristol'}},
+        }), patch.object(sync, 'delete', create=True):
+            sync.add(client, 'list-id', 'pat@example.com', member, {})
+
+        client.lists.add_list_member.assert_called_once()
+
+    def test_add_retries_invalid_resource_without_address(self):
+        client = MagicMock()
+        invalid = json.dumps({
+            'title': 'Invalid Resource',
+            'detail': 'Bad address',
+            'errors': ['ADDRESS'],
+        })
+        client.lists.add_list_member.side_effect = [
+            ApiClientError(invalid),
+            {'id': 'member-id'},
+        ]
+        member = {'ID': '123', 'Email': 'pat@example.com'}
+
+        with patch.object(sync, 'build_data', return_value={
+            'merge_fields': {'ADDRESS': {'city': 'Bristol'}},
+        }):
+            sync.add(client, 'list-id', 'pat@example.com', member, {})
+
+        self.assertEqual(client.lists.add_list_member.call_count, 2)
+        retry_payload = client.lists.add_list_member.call_args.args[1]
+        self.assertNotIn('ADDRESS', retry_payload['merge_fields'])
+
+    def test_add_handles_resource_not_found_and_compliance(self):
+        member = {'ID': '123', 'Email': 'pat@example.com'}
+        for title in ('Resource Not Found', 'Member In Compliance State'):
+            client = MagicMock()
+            client.lists.add_list_member.side_effect = ApiClientError(
+                json.dumps({'title': title, 'detail': 'Details'})
+            )
+            with patch.object(sync, 'build_data', return_value={
+                'merge_fields': {'ADDRESS': {}},
+            }):
+                sync.add(client, 'list-id', 'pat@example.com', member, {})
+
+    def test_update_changed_success_and_address_retry(self):
+        client = MagicMock()
+        member = {'ID': '123'}
+        data = {'merge_fields': {'ADDRESS': {'city': 'Bristol'}}}
+        sync.update_changed(client, 'list-id', 'pat@example.com', member, data, {})
+        client.lists.set_list_member.assert_called_once()
+
+        client.reset_mock()
+        invalid = json.dumps({'title': 'Invalid Resource'})
+        client.lists.set_list_member.side_effect = [
+            ApiClientError(invalid),
+            {'id': 'member-id'},
+        ]
+        data = {'merge_fields': {'ADDRESS': {'city': 'Bristol'}}}
+        sync.update_changed(client, 'list-id', 'pat@example.com', member, data, {})
+        self.assertEqual(client.lists.set_list_member.call_count, 2)
+
+    def test_update_changed_handles_not_found_and_compliance(self):
+        member = {'ID': '123'}
+        for title in ('Resource Not Found', 'Member In Compliance State'):
+            client = MagicMock()
+            client.lists.set_list_member.side_effect = ApiClientError(
+                json.dumps({'title': title, 'detail': 'Details'})
+            )
+            sync.update_changed(
+                client,
+                'list-id',
+                'pat@example.com',
+                member,
+                {'merge_fields': {}},
+                {},
+            )
+
+    def test_crud_archives_missing_or_left_member(self):
+        member = {'ID': '123', 'Email': 'pat@example.com', 'Status': 'Deceased'}
+        client = MagicMock()
+        client.lists.get_list_member.return_value = {'status': 'missing'}
+
+        with patch.object(sync, 'get_audience_data', return_value={}), \
+             patch.object(sync, 'archive') as archive, \
+             patch.object(sync, 'delete_old_email'):
+            sync.crud(client, 'list-id', member)
+
+        archive.assert_called_once()
+
+    def test_crud_updates_existing_member(self):
+        member = {'ID': '123', 'Email': 'pat@example.com', 'Status': 'Active'}
+        client = MagicMock()
+        client.lists.get_list_member.return_value = {
+            'status': 'subscribed',
+            'merge_fields': {},
+            'interests': {},
+        }
+
+        with patch.object(sync, 'get_audience_data', return_value={}), \
+             patch.object(sync, 'update_if_changed') as update_if_changed, \
+             patch.object(sync, 'delete_old_email'):
+            sync.crud(client, 'list-id', member)
+
+        update_if_changed.assert_called_once()
+
+    def test_crud_archives_existing_left_member(self):
+        member = {'ID': '123', 'Email': 'pat@example.com', 'Status': 'Left OGA'}
+        client = MagicMock()
+        client.lists.get_list_member.return_value = {'status': 'subscribed'}
+
+        with patch.object(sync, 'get_audience_data', return_value={}), \
+             patch.object(sync, 'archive') as archive, \
+             patch.object(sync, 'delete_old_email'):
+            sync.crud(client, 'list-id', member)
+
+        archive.assert_called_once()
+
+    def test_audit_missing_archived_and_out_of_sync(self):
+        member = {'ID': '123', 'Email': 'pat@example.com', 'Status': 'Active'}
+        client = MagicMock()
+        client.lists.get_list_member.return_value = {'status': 'archived'}
+
+        with patch.object(sync, 'get_audience_data', return_value={}):
+            sync.audit(client, 'list-id', member)
+
+        client.lists.get_list_member.return_value = {
+            'status': 'subscribed',
+            'merge_fields': {'FNAME': 'Old'},
+            'interests': {},
+        }
+        with patch.object(sync, 'get_audience_data', return_value={}), \
+             patch.object(sync, 'build_data', return_value={
+                 'merge_fields': {'FNAME': 'New'},
+                 'interests': {},
+             }), patch.object(sync, 'update_changed') as update_changed:
+            sync.audit(client, 'list-id', member, fix=True)
+
+        update_changed.assert_called_once()

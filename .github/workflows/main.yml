@@ -22,7 +22,11 @@ jobs:
       - name: install poetry
         uses: abatilo/actions-poetry@v2
         with:
-          poetry-version: '1.2.2'
+          poetry-version: '2.5.2'
+      - name: test
+        run: |
+          poetry install --with dev
+          poetry run python -m pytest
       - name: package
         run: |
           poetry run pip install -t dist .

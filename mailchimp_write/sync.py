@@ -187,13 +187,13 @@ def add(client, list, email, member, audience_data):
         # print(f'{e["title"]} adding {member["ID"]} {member["Lastname"]} {email}')
         return
     elif e['title'] == 'Resource Not Found':
-      print(f'{e["title"]} for {member["ID"]} {member["Lastname"]}')
+      print(f'{e["title"]} for {member["ID"]}')
     elif e['title'] == 'Member In Compliance State':
-      print(f'{e["title"]} for {member["ID"]} {member["Lastname"]}')
+      print(f'{e["title"]} for {member["ID"]}')
       print(e['detail'])
     else:
       e = json.loads(error.text)
-      print(f'{e["title"]} adding {member["ID"]} {member["Lastname"]} {email}')
+      print(f'{e["title"]} adding {member["ID"]}')
 
 def same(old, new, deflt=''):
   r = {}
@@ -237,7 +237,7 @@ def has_changed(old, new):
   return False, None
 
 def update_changed(client, list, email, member, data, changes):
-  print('changes', changes)
+  # print('changes', changes)
   hash = mc_key(email)
   data['status_if_new'] = 'subscribed'
   try:
@@ -258,19 +258,19 @@ def update_changed(client, list, email, member, data, changes):
           address = data['merge_fields']['ADDRESS']
           del data['merge_fields']['ADDRESS']
           client.lists.set_list_member(list, hash, data)
-          print(f'updated {member["Email"]} omitting invalid address {address}')
+          print(f'updated member with GOLD ID {member["ID"]} omitting invalid address {address}')
       except ApiClientError as error:
         e = json.loads(error.text)
-        print(f'{e["title"]} for {member["ID"]} {member["Lastname"]}')
+        print(f'{e["title"]} for member with GOLD ID {member["ID"]}')
         if 'detail' in e:
           print(e['detail'])
     elif e['title'] == 'Resource Not Found':
-      print(f'{e["title"]} for {member["ID"]} {member["Lastname"]}')
+      print(f'{e["title"]} for member with GOLD ID {member["ID"]}')
     elif e['title'] == 'Member In Compliance State':
-      print(f'{e["title"]} for {member["ID"]} {member["Lastname"]}')
+      print(f'{e["title"]} for member with GOLD ID {member["ID"]}')
       print(e['detail'])
     else:
-      print(f'{e["title"]} for {member["ID"]} {member["Lastname"]}')
+      print(f'{e["title"]} for member with GOLD ID {member["ID"]}')
       if 'detail' in e:
         print(e['detail'])
 
@@ -280,12 +280,7 @@ def update_if_changed(client, list, email, member, old, audience_data):
   if changed:
     update_changed(client, list, email, member, data, changes)
   else:
-    if '@oga.org.uk' in email:
-      print('no change to member with GOLD ID', member['ID'])
-      pass
-    else:
-      pass
-      print('no change to', email)
+    print(f'no change to member with GOLD ID {member["ID"]}')
 
 def crud(client, list, member):
   if member['ID'] == '':
@@ -298,18 +293,18 @@ def crud(client, list, member):
     response = client.lists.get_list_member(list, mc_key(email))
   except ApiClientError as error:
     response = { 'status': 'missing' }
+    print('json', json.loads(error.text))
   audience_data = get_audience_data(client, list, member)
   if response['status'] in ['missing', 'archived']:
     if member['Status'] in ['Left OGA', 'Deceased']:
       archive(client, list, member)
-      pass
       # print('no change to ex member', email)
     else:
       add(client, list, email, member, audience_data)
   else:
+    print(f'unknown response {response['status']} handling member with GOLD ID {member["ID"]}')
     if member['Status'] in ['Left OGA', 'Deceased']:
-      delete(client, list, email)
-      print(f'archive {email}')
+      archive(client, list, member)
     else:
       update_if_changed(client, list, email, member, response, audience_data)
   delete_old_email(client, list, email, member)
@@ -324,12 +319,8 @@ def audit(client, list, member, fix=False):
   try:
     response = client.lists.get_list_member(list, mc_key(email))
   except ApiClientError as error:
+    print('json', json.loads(error.text))
     response = { 'status': 'missing' }
-  # interests = response.get('interests', {})
-  # if pp in interests and interests[pp]:
-  #   print(f"audit {email} pp")
-  # if gc in interests and interests[gc]:
-  #   print(f"audit {email} gc")
   audience_data = get_audience_data(client, list, member)
   if response['status'] in ['missing', 'archived']:
     print(f"audit {email} id {member['ID']} mailchimp status {response['status']}")
@@ -354,13 +345,12 @@ def getlistid(client, name):
       return l['id']
 
 def archive(client, list, member):
-  if '@' in member['Email']:
-    email = member['Email'].lower().strip()
-  else:
-    email = f"{member['ID']}'@oga.org.uk"
+  if '@' not in member['Email']:
+    print(f'Archive requested but email address not valid for member with GOLD ID {member["ID"]}')
+  email = member['Email'].lower().strip()
   hash = hashlib.md5(email.lower().encode('utf-8')).hexdigest()
   try:
     r = client.lists.delete_list_member(list, hash)
-    print('archive', email)
+    print(f'archived member with GOLD ID {member["ID"]}')
   except ApiClientError as error:
     print(f'Error: {error.text}')
