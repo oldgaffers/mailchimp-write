@@ -302,7 +302,8 @@ def crud(client, list, member):
     else:
       add(client, list, email, member, audience_data)
   else:
-    print(f'unknown response {response['status']} handling member with GOLD ID {member["ID"]}')
+    if response['status'] != 'subscribed':
+      print(f'unknown response {response['status']} fetching existing data for member with GOLD ID {member["ID"]}')
     if member['Status'] in ['Left OGA', 'Deceased']:
       archive(client, list, member)
     else:
