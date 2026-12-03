@@ -320,7 +320,7 @@ def audit(client, list, member, fix=False):
   try:
     response = client.lists.get_list_member(list, mc_key(email))
   except ApiClientError as error:
-    print('json', json.loads(error.text))
+    print(f'error getting data for member with GOLD ID {member["ID"]}: {json.loads(error.text)}')
     response = { 'status': 'missing' }
   audience_data = get_audience_data(client, list, member)
   if response['status'] in ['missing', 'archived']:
@@ -354,4 +354,4 @@ def archive(client, list, member):
     r = client.lists.delete_list_member(list, hash)
     print(f'archived member with GOLD ID {member["ID"]}')
   except ApiClientError as error:
-    print(f'Error: {error.text}')
+    print(f'Error archiving member with GOLD ID {member["ID"]} : {error.text}')
