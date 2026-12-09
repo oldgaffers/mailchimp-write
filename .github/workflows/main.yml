@@ -15,21 +15,20 @@ jobs:
     steps:
       - name: checkout source code
         uses: actions/checkout@v1
-      - name: install python
-        uses: actions/setup-python@v4
+      - name: install uv
+        uses: astral-sh/setup-uv@v7
         with:
-          python-version: '3.13' 
-      - name: install poetry
-        uses: abatilo/actions-poetry@v2
-        with:
-          poetry-version: '2.5.2'
+          python-version: '3.13'
+          enable-cache: true
       - name: test
         run: |
-          poetry install --with dev
-          poetry run pytest
+          uv sync --locked
+          uv run pytest
       - name: package
         run: |
-          poetry run pip install -t dist .
+          uv export --locked --no-dev --no-hashes --no-emit-project --format requirements-txt --output-file lambda-requirements.txt
+          uv pip install --target dist --requirements lambda-requirements.txt
+          uv pip install --target dist --no-deps .
           cd dist
           zip -x '*.pyc' -r ../lambda.zip . 
       - name: cred

@@ -1,25 +1,27 @@
-[tool.poetry]
+[project]
 name = "mailchimp-write"
 version = "0.1.0"
 description = ""
-authors = ["jcable <julian.cable@yahoo.com>"]
 readme = "README.md"
-packages = [{include = "mailchimp_write"}]
+requires-python = ">=3.13"
+dependencies = [
+    "iso3166>=2.1.1,<3",
+    "mailchimp-marketing>=3.0.80,<4",
+]
 
-[tool.poetry.dependencies]
-python = "^3.13"
-iso3166 = "^2.1.1"
-mailchimp-marketing = "^3.0.80"
-
-
-[tool.poetry.group.dev.dependencies]
-boto3 = "^1.26.118"
-pytest = "^8.3.5"
-pytest-cov = "^7.0.0"
+[dependency-groups]
+dev = [
+    "boto3>=1.26.118,<2",
+    "pytest>=8.3.5,<9",
+    "pytest-cov>=7.0.0,<8",
+]
 
 [tool.pytest.ini_options]
 addopts = "--cov=mailchimp_write --cov-report=term-missing --cov-report=html --cov-fail-under=80"
 
 [build-system]
-requires = ["poetry-core"]
-build-backend = "poetry.core.masonry.api"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["mailchimp_write"]
