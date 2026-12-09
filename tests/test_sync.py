@@ -217,7 +217,6 @@ class SyncClientFunctionTests(unittest.TestCase):
             member,
             {'audience': True},
         )
-        delete_old_email.assert_called_once()
 
     def test_getlistid_returns_matching_list_id(self):
         client = MagicMock()

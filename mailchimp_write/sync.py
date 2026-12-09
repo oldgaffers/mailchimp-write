@@ -307,7 +307,6 @@ def crud(client, list, member):
       archive(client, list, member)
     else:
       update_if_changed(client, list, email, member, response, audience_data)
-  delete_old_email(client, list, email, member)
 
 def audit(client, list, member, fix=False):
   if member['ID'] == '':

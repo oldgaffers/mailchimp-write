@@ -7,8 +7,8 @@ def mapMemberField(k):
         'interests': 'Interest Areas', 
         'membership': 'Member Number',
         'payment': 'Payment Method', 
-        'id': 'ID',
-        'gdpr': 'GDPR',
+        'ID': 'ID',
+        'GDPR': 'GDPR',
     }
     if k in keymap:
         k = keymap[k]

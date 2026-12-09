@@ -114,15 +114,19 @@ class AddressTests(unittest.TestCase):
 class PaymentTests(unittest.TestCase):
     def test_payment_method_is_set_and_missing_is_reported(self):
         interests = {}
-        member = {'Payment Method': 'BACS'}
         audience = {'Payment Method': {'BACS': 'Direct Debit', 'Card': 'Card'}}
 
-        payment.add_payment_methods(interests, member, audience)
+        payment.add_payment_methods(interests, {'Payment Method': 'BACS'}, audience)
         self.assertEqual(interests, {
             'Direct Debit': True,
             'Card': False,
         })
 
+        payment.add_payment_methods(interests, {'Payment Method': 'GoCardless'}, audience)
+        self.assertEqual(interests, {
+            'Direct Debit': False,
+            'Card': False,
+        })
 
 class AudienceDataTests(unittest.TestCase):
     def test_get_audience_data_collects_categories_and_interests(self):
@@ -164,36 +168,60 @@ class AudienceDataTests(unittest.TestCase):
             {'name': 'Active'},
         )
 
-
 class LambdaAndMailchimpTests(unittest.TestCase):
     def test_map_member_field_maps_special_and_generic_names(self):
         self.assertEqual(mailchimp.mapMemberField('interests'), 'Interest Areas')
         self.assertEqual(mailchimp.mapMemberField('membership'), 'Member Number')
         self.assertEqual(mailchimp.mapMemberField('payment'), 'Payment Method')
-        self.assertEqual(mailchimp.mapMemberField('id'), 'ID')
-        self.assertEqual(mailchimp.mapMemberField('gdpr'), 'GDPR')
+        self.assertEqual(mailchimp.mapMemberField('ID'), 'ID')
+        self.assertEqual(mailchimp.mapMemberField('GDPR'), 'GDPR')
         self.assertEqual(mailchimp.mapMemberField('year_joined'), 'Year Joined')
 
-    def test_map_member_fields_preserves_values(self):
+    def test_map_member_fields_raw_preserves_values(self):
         record = {
-            'id': '123',
-            'gdpr': True,
-            'year_joined': 2024,
+            'ID': '123',
+            'GDPR': True,
+            'Year Joined': 2024,
+            'Trailer': False,
+            'Interest Areas': ['DB', 'SC'],
+            'Member Number': 5004,
+            'Payment Method': 'BACS', 
         }
 
         self.assertEqual(mailchimp.mapMemberFields(record), {
             'ID': '123',
             'GDPR': True,
             'Year Joined': 2024,
+            'Trailer': False,
+            'Interest Areas': ['DB', 'SC'],
+            'Member Number': 5004,
+            'Payment Method': 'BACS', 
         })
-        self.assertEqual(
-            mailchimp.mapMemberFields({'interests': [], 'payment': 'BACS'}),
-            {'Interest Areas': [], 'Payment Method': 'BACS'},
-        )
+
+    def test_map_member_fields_cooked_preserves_values(self):
+        record = {
+            'ID': '123',
+            'GDPR': True,
+            'year_joined': 2024,
+            'smallboats': False,
+            'interests': ['DB', 'SC'], 
+            'membership': 5004,
+            'payment': 'BACS', 
+        }
+
+        self.assertEqual(mailchimp.mapMemberFields(record), {
+            'ID': '123',
+            'GDPR': True,
+            'Year Joined': 2024,
+            'Smallboats': False,
+            'Interest Areas': ['DB', 'SC'],
+            'Member Number': 5004,
+            'Payment Method': 'BACS', 
+        })
 
     def test_update_mailchimp_configures_client_and_dispatches_add_and_change(self):
-        record = {'id': '123', 'email': 'pat@example.com'}
-        mapped_record = {'ID': '123', 'Email': 'Pat@Example.Com'}
+        record = {'ID': '123', 'email': 'pat@example.com'}
+        mapped_record = {'ID': '123', 'Email': 'pat@example.Com'}
         client = MagicMock()
 
         for action in ('added', 'changed'):
@@ -235,7 +263,7 @@ class LambdaAndMailchimpTests(unittest.TestCase):
         audit.assert_called_once_with(client, 'list-id', mapped_record)
 
     def test_update_mailchimp_unknown_action_prints_action_and_record(self):
-        record = {'id': '123'}
+        record = {'ID': '123'}
         client = MagicMock()
         output = StringIO()
 
@@ -250,12 +278,13 @@ class LambdaAndMailchimpTests(unittest.TestCase):
 
         self.assertEqual(output.getvalue(), 'unknown {"ID": "123"}\n')
 
-    def test_lambda_update_dispatches_insert_and_unknown_actions(self):
+    def test_lambda_update_dispatches_insert_modify_remove_and_unknown_actions(self):
         message = {'eventName': 'INSERT', 'newImage': {'ID': '123'}}
         event = {'Records': [{'body': json.dumps(message)}]}
 
         with patch.object(lambda_function, 'update_mailchimp') as update_mailchimp:
             lambda_function.update('INSERT', None, {'ID': '123'})
+            lambda_function.update('MODIFY', {'ID': '123'}, {'ID': '123'})
             lambda_function.update('REMOVE', {'ID': '123'}, None)
             lambda_function.update('OTHER', None, None)
             lambda_function.lambda_handler(event, None)
