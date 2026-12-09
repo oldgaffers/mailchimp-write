@@ -48,4 +48,4 @@ jobs:
             \"API_KEY\": \"$API_KEY\",\
             \"SERVER\": \"$SERVER\",\
             \"AUDIENCE\": \"$AUDIENCE\"\
-            }"
+            }}"
