@@ -293,7 +293,7 @@ def crud(client, list, member):
     response = client.lists.get_list_member(list, mc_key(email))
   except ApiClientError as error:
     response = { 'status': 'missing' }
-    print('json', json.loads(error.text))
+    print(f'error getting data for member with GOLD ID {member["ID"]}: {json.loads(error.text)}')
   audience_data = get_audience_data(client, list, member)
   if response['status'] in ['missing', 'archived']:
     if member['Status'] in ['Left OGA', 'Deceased']:
@@ -302,7 +302,8 @@ def crud(client, list, member):
     else:
       add(client, list, email, member, audience_data)
   else:
-    print(f'unknown response {response['status']} handling member with GOLD ID {member["ID"]}')
+    if response['status'] != 'subscribed':
+      print(f'unknown response {response['status']} fetching existing data for member with GOLD ID {member["ID"]}')
     if member['Status'] in ['Left OGA', 'Deceased']:
       archive(client, list, member)
     else:
@@ -318,7 +319,7 @@ def audit(client, list, member, fix=False):
   try:
     response = client.lists.get_list_member(list, mc_key(email))
   except ApiClientError as error:
-    print('json', json.loads(error.text))
+    print(f'error getting data for member with GOLD ID {member["ID"]}: {json.loads(error.text)}')
     response = { 'status': 'missing' }
   audience_data = get_audience_data(client, list, member)
   if response['status'] in ['missing', 'archived']:
@@ -352,4 +353,4 @@ def archive(client, list, member):
     r = client.lists.delete_list_member(list, hash)
     print(f'archived member with GOLD ID {member["ID"]}')
   except ApiClientError as error:
-    print(f'Error: {error.text}')
+    print(f'Error archiving member with GOLD ID {member["ID"]} : {error.text}')
