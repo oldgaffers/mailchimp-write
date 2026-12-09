@@ -1,5 +1,7 @@
 import json
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from unittest.mock import MagicMock, patch
 
 from mailchimp_marketing.api_client import ApiClientError
@@ -164,6 +166,90 @@ class AudienceDataTests(unittest.TestCase):
 
 
 class LambdaAndMailchimpTests(unittest.TestCase):
+    def test_map_member_field_maps_special_and_generic_names(self):
+        self.assertEqual(mailchimp.mapMemberField('interests'), 'Interest Areas')
+        self.assertEqual(mailchimp.mapMemberField('membership'), 'Member Number')
+        self.assertEqual(mailchimp.mapMemberField('payment'), 'Payment Method')
+        self.assertEqual(mailchimp.mapMemberField('id'), 'ID')
+        self.assertEqual(mailchimp.mapMemberField('gdpr'), 'GDPR')
+        self.assertEqual(mailchimp.mapMemberField('year_joined'), 'Year Joined')
+
+    def test_map_member_fields_preserves_values(self):
+        record = {
+            'id': '123',
+            'gdpr': True,
+            'year_joined': 2024,
+        }
+
+        self.assertEqual(mailchimp.mapMemberFields(record), {
+            'ID': '123',
+            'GDPR': True,
+            'Year Joined': 2024,
+        })
+        self.assertEqual(
+            mailchimp.mapMemberFields({'interests': [], 'payment': 'BACS'}),
+            {'Interest Areas': [], 'Payment Method': 'BACS'},
+        )
+
+    def test_update_mailchimp_configures_client_and_dispatches_add_and_change(self):
+        record = {'id': '123', 'email': 'pat@example.com'}
+        mapped_record = {'ID': '123', 'Email': 'Pat@Example.Com'}
+        client = MagicMock()
+
+        for action in ('added', 'changed'):
+            with self.subTest(action=action), \
+                 patch.dict('os.environ', {
+                     'API_KEY': 'key',
+                     'SERVER': 'us10',
+                     'AUDIENCE': 'Members',
+                 }), patch.object(mailchimp, 'mapMemberFields', return_value=mapped_record), \
+                 patch.object(mailchimp, 'get_client', return_value=client), \
+                 patch.object(mailchimp, 'getlistid', return_value='list-id'), \
+                 patch.object(mailchimp, 'crud') as crud:
+                mailchimp.update_mailchimp(action, record)
+
+            client.set_config.assert_called_with({
+                'api_key': 'key',
+                'server': 'us10',
+            })
+            crud.assert_called_once_with(client, 'list-id', mapped_record)
+
+    def test_update_mailchimp_dispatches_delete_and_audit(self):
+        record = {'id': '123'}
+        mapped_record = {'ID': '123'}
+        client = MagicMock()
+
+        with patch.dict('os.environ', {
+            'API_KEY': 'key',
+            'SERVER': 'us10',
+            'AUDIENCE': 'Members',
+        }), patch.object(mailchimp, 'mapMemberFields', return_value=mapped_record), \
+           patch.object(mailchimp, 'get_client', return_value=client), \
+           patch.object(mailchimp, 'getlistid', return_value='list-id'), \
+           patch.object(mailchimp, 'archive') as archive, \
+           patch.object(mailchimp, 'audit') as audit:
+            mailchimp.update_mailchimp('deleted', record)
+            mailchimp.update_mailchimp('audit', record)
+
+        archive.assert_called_once_with(client, 'list-id', mapped_record)
+        audit.assert_called_once_with(client, 'list-id', mapped_record)
+
+    def test_update_mailchimp_unknown_action_prints_action_and_record(self):
+        record = {'id': '123'}
+        client = MagicMock()
+        output = StringIO()
+
+        with patch.dict('os.environ', {
+            'API_KEY': 'key',
+            'SERVER': 'us10',
+            'AUDIENCE': 'Members',
+        }), patch.object(mailchimp, 'get_client', return_value=client), \
+           patch.object(mailchimp, 'getlistid', return_value='list-id'), \
+           redirect_stdout(output):
+            mailchimp.update_mailchimp('unknown', record)
+
+        self.assertEqual(output.getvalue(), 'unknown {"ID": "123"}\n')
+
     def test_lambda_update_dispatches_insert_and_unknown_actions(self):
         message = {'eventName': 'INSERT', 'newImage': {'ID': '123'}}
         event = {'Records': [{'body': json.dumps(message)}]}
@@ -175,44 +261,6 @@ class LambdaAndMailchimpTests(unittest.TestCase):
             lambda_function.lambda_handler(event, None)
 
         self.assertGreaterEqual(update_mailchimp.call_count, 3)
-
-    def test_update_mailchimp_configures_client_and_dispatches(self):
-        record = {'ID': '123'}
-        client = MagicMock()
-
-        with patch.dict('os.environ', {
-            'API_KEY': 'key',
-            'SERVER': 'us10',
-            'AUDIENCE': 'Members',
-        }), patch.object(mailchimp, 'get_client', return_value=client), \
-           patch.object(mailchimp, 'getlistid', return_value='list-id'), \
-           patch.object(mailchimp, 'crud') as crud:
-            mailchimp.update_mailchimp('added', record)
-
-        client.set_config.assert_called_once_with({
-            'api_key': 'key',
-            'server': 'us10',
-        })
-        crud.assert_called_once_with(client, 'list-id', record)
-
-    def test_update_mailchimp_dispatches_delete_and_audit(self):
-        record = {'ID': '123'}
-        client = MagicMock()
-
-        with patch.dict('os.environ', {
-            'API_KEY': 'key',
-            'SERVER': 'us10',
-            'AUDIENCE': 'Members',
-        }), patch.object(mailchimp, 'get_client', return_value=client), \
-           patch.object(mailchimp, 'getlistid', return_value='list-id'), \
-           patch.object(mailchimp, 'archive') as archive, \
-           patch.object(mailchimp, 'audit') as audit:
-            mailchimp.update_mailchimp('deleted', record)
-            mailchimp.update_mailchimp('audit', record)
-
-        archive.assert_called_once_with(client, 'list-id', record)
-        audit.assert_called_once_with(client, 'list-id', record)
-
 
 class AdditionalSyncTests(unittest.TestCase):
     def test_delete_uses_md5_key(self):

@@ -90,7 +90,7 @@ def build_data(member, audience_data):
     use_email = audience_data.get('Contact Method', {}).get('Email', False);
     interests = {
        younger_member: member.get('Younger Member', False),
-       small_boats: member['Trailer'], # Small Boat Events
+       small_boats: member.get('Smallboats', member.get('Trailer', False)), # Small Boat Events
        primary: member['Primary'] or member['Primary'] == None, # Family Member
        use_email: member['Email'] != '' # contact via email
     }
