@@ -2,26 +2,8 @@ import json
 import os
 from mailchimp_write.sync import get_client, getlistid, crud, archive, audit
 
-def mapMemberField(k):
-    keymap = {
-        'interests': 'Interest Areas', 
-        'membership': 'Member Number',
-        'payment': 'Payment Method', 
-        'ID': 'ID',
-        'GDPR': 'GDPR',
-    }
-    if k in keymap:
-        k = keymap[k]
-    else:
-        k = k.replace('_', ' ').title()
-    return k
-
-def mapMemberFields(record):
-    return {mapMemberField(k): v for k, v in record.items()}
-
-def update_mailchimp(action, record):
-  # print('update_mailchimp', action, record)
-  member = mapMemberFields(record)
+def update_mailchimp(action, member):
+  # print('update_mailchimp', action, member)
   apiKey = os.environ['API_KEY']
   server = os.environ['SERVER']
   audience = os.environ['AUDIENCE']

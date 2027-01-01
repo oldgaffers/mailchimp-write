@@ -219,59 +219,9 @@ class AudienceDataTests(unittest.TestCase):
         )
 
 class LambdaAndMailchimpTests(unittest.TestCase):
-    def test_map_member_field_maps_special_and_generic_names(self):
-        self.assertEqual(mailchimp.mapMemberField('interests'), 'Interest Areas')
-        self.assertEqual(mailchimp.mapMemberField('membership'), 'Member Number')
-        self.assertEqual(mailchimp.mapMemberField('payment'), 'Payment Method')
-        self.assertEqual(mailchimp.mapMemberField('ID'), 'ID')
-        self.assertEqual(mailchimp.mapMemberField('GDPR'), 'GDPR')
-        self.assertEqual(mailchimp.mapMemberField('year_joined'), 'Year Joined')
-
-    def test_map_member_fields_raw_preserves_values(self):
-        record = {
-            'ID': '123',
-            'GDPR': True,
-            'Year Joined': 2024,
-            'Trailer': False,
-            'Interest Areas': ['DB', 'SC'],
-            'Member Number': 5004,
-            'Payment Method': 'BACS', 
-        }
-
-        self.assertEqual(mailchimp.mapMemberFields(record), {
-            'ID': '123',
-            'GDPR': True,
-            'Year Joined': 2024,
-            'Trailer': False,
-            'Interest Areas': ['DB', 'SC'],
-            'Member Number': 5004,
-            'Payment Method': 'BACS', 
-        })
-
-    def test_map_member_fields_cooked_preserves_values(self):
-        record = {
-            'ID': '123',
-            'GDPR': True,
-            'year_joined': 2024,
-            'smallboats': False,
-            'interests': ['DB', 'SC'], 
-            'membership': 5004,
-            'payment': 'BACS', 
-        }
-
-        self.assertEqual(mailchimp.mapMemberFields(record), {
-            'ID': '123',
-            'GDPR': True,
-            'Year Joined': 2024,
-            'Smallboats': False,
-            'Interest Areas': ['DB', 'SC'],
-            'Member Number': 5004,
-            'Payment Method': 'BACS', 
-        })
 
     def test_update_mailchimp_configures_client_and_dispatches_add_and_change(self):
         record = {'ID': '123', 'email': 'pat@example.com'}
-        mapped_record = {'ID': '123', 'Email': 'pat@example.Com'}
         client = MagicMock()
 
         for action in ('added', 'changed'):
@@ -280,8 +230,7 @@ class LambdaAndMailchimpTests(unittest.TestCase):
                      'API_KEY': 'key',
                      'SERVER': 'us10',
                      'AUDIENCE': 'Members',
-                 }), patch.object(mailchimp, 'mapMemberFields', return_value=mapped_record), \
-                 patch.object(mailchimp, 'get_client', return_value=client), \
+                 }), patch.object(mailchimp, 'get_client', return_value=client), \
                  patch.object(mailchimp, 'getlistid', return_value='list-id'), \
                  patch.object(mailchimp, 'crud') as crud:
                 mailchimp.update_mailchimp(action, record)
@@ -290,27 +239,25 @@ class LambdaAndMailchimpTests(unittest.TestCase):
                 'api_key': 'key',
                 'server': 'us10',
             })
-            crud.assert_called_once_with(client, 'list-id', mapped_record)
+            crud.assert_called_once_with(client, 'list-id', record)
 
     def test_update_mailchimp_dispatches_delete_and_audit(self):
-        record = {'id': '123'}
-        mapped_record = {'ID': '123'}
+        record = {'ID': '123'}
         client = MagicMock()
 
         with patch.dict('os.environ', {
             'API_KEY': 'key',
             'SERVER': 'us10',
             'AUDIENCE': 'Members',
-        }), patch.object(mailchimp, 'mapMemberFields', return_value=mapped_record), \
-           patch.object(mailchimp, 'get_client', return_value=client), \
+        }), patch.object(mailchimp, 'get_client', return_value=client), \
            patch.object(mailchimp, 'getlistid', return_value='list-id'), \
            patch.object(mailchimp, 'archive') as archive, \
            patch.object(mailchimp, 'audit') as audit:
             mailchimp.update_mailchimp('deleted', record)
             mailchimp.update_mailchimp('audit', record)
 
-        archive.assert_called_once_with(client, 'list-id', mapped_record)
-        audit.assert_called_once_with(client, 'list-id', mapped_record)
+        archive.assert_called_once_with(client, 'list-id', record)
+        audit.assert_called_once_with(client, 'list-id', record)
 
     def test_update_mailchimp_unknown_action_prints_action_and_record(self):
         record = {'ID': '123'}
