@@ -17,7 +17,7 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-addopts = "--cov=mailchimp_write --cov-report=term-missing --cov-report=html --cov-fail-under=80"
+addopts = "--cov=mailchimp_write --cov-report=term-missing --cov-report=html --cov-fail-under=100"
 
 [build-system]
 requires = ["hatchling"]

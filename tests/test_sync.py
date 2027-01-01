@@ -21,21 +21,21 @@ class SyncPureFunctionTests(unittest.TestCase):
             'Status': {'Active': 'Active Status'},
         }
         self.member = {
-            'Year Joined': '2020',
-            'Interest Areas': ['BC'],
-            'Area': 'NE',
-            'Membership Type': 'Single',
-            'Status': 'Active',
-            'Payment Method': 'BACS',
-            'Younger Member': False,
-            'Trailer': True,
-            'Primary': True,
-            'Email': 'person@example.com',
-            'Salutation': 'Mx',
-            'Firstname': ' Pat ',
-            'Lastname': ' Smith ',
-            'Member Number': '42',
-            'Reason For Joining': None,
+            'year_joined': '2020',
+            'interests': ['BC'],
+            'area': 'NE',
+            'membership_type': 'Single',
+            'status': 'Active',
+            'payment_method': 'BACS',
+            'younger_member': False,
+            'smallboats': True,
+            'primary': True,
+            'email': 'person@example.com',
+            'salutation': 'Mx',
+            'firstname': ' Pat ',
+            'lastname': ' Smith ',
+            'membership': '42',
+            'reason_for_joining': None,
             'ID': '123',
             'GDPR': True,
         }
@@ -46,13 +46,13 @@ class SyncPureFunctionTests(unittest.TestCase):
 
     def test_add_joined_handles_empty_none_and_year_values(self):
         merge_fields = {}
-        sync.add_joined(merge_fields, {'Year Joined': ''})
+        sync.add_joined(merge_fields, {'year_joined': ''})
         self.assertEqual(merge_fields['JOINED'], '')
 
-        sync.add_joined(merge_fields, {'Year Joined': None})
+        sync.add_joined(merge_fields, {'year_joined': None})
         self.assertEqual(merge_fields['JOINED'], '')
 
-        sync.add_joined(merge_fields, {'Year Joined': 2024})
+        sync.add_joined(merge_fields, {'year_joined': 2024})
         self.assertEqual(merge_fields['JOINED'], '2024-01-01')
 
     def test_add_area_combines_list_and_primary_area(self):
@@ -64,7 +64,7 @@ class SyncPureFunctionTests(unittest.TestCase):
 
     def test_add_area_handles_comma_separated_interests(self):
         member = dict(self.member)
-        member['Interest Areas'] = 'BC,DB'
+        member['interests'] = 'BC,DB'
         interests = {}
 
         audience_data = dict(self.audience_data)
@@ -84,7 +84,7 @@ class SyncPureFunctionTests(unittest.TestCase):
     def test_add_membership_types_defaults_missing_type_to_single(self):
         interests = {}
         member = dict(self.member)
-        member['Membership Type'] = None
+        member['membership_type'] = None
         sync.add_membership_types(interests, member, self.audience_data)
         self.assertEqual(interests, {'Single Interest': True})
 
@@ -162,7 +162,7 @@ class SyncClientFunctionTests(unittest.TestCase):
 
     def test_entries_for_member_filters_gold_id(self):
         client = MagicMock()
-        member = {'Firstname': 'Pat', 'Lastname': 'Smith', 'ID': '123'}
+        member = {'firstname': 'Pat', 'lastname': 'Smith', 'ID': '123'}
 
         with patch.object(sync, 'search', return_value=[
             {'merge_fields': {'GOLD': 123}, 'email_address': 'pat@example.com'},
@@ -201,8 +201,8 @@ class SyncClientFunctionTests(unittest.TestCase):
         client.lists.get_list_member.return_value = {'status': 'missing'}
         member = {
             'ID': '123',
-            'Email': ' PAT@EXAMPLE.COM ',
-            'Status': 'Active',
+            'email': ' PAT@EXAMPLE.COM ',
+            'status': 'Active',
         }
 
         with patch.object(sync, 'get_audience_data', return_value={'audience': True}), \
