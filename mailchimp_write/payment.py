@@ -4,9 +4,9 @@ def add_payment_methods(interests, member, audience_data):
   # print('payment_methods', payment_methods)
   for k,v in payment_methods.items():
     interests[v] = False
-  payment_method = member['payment_method']
-  if payment_method in payment_methods.keys():
-    interests[payment_methods[payment_method]] = True
+  payment = member['payment']
+  if payment in payment_methods.keys():
+    interests[payment_methods[payment]] = True
   else:
-    print('missing payment method', payment_method)
+    print('missing payment method', payment)
     print(payment_methods)

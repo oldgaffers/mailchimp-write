@@ -26,7 +26,7 @@ class SyncPureFunctionTests(unittest.TestCase):
             'area': 'NE',
             'membership_type': 'Single',
             'status': 'Active',
-            'payment_method': 'BACS',
+            'payment': 'BACS',
             'younger_member': False,
             'smallboats': True,
             'primary': True,

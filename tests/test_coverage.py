@@ -166,13 +166,13 @@ class PaymentTests(unittest.TestCase):
         interests = {}
         audience = {'Payment Method': {'BACS': 'Direct Debit', 'Card': 'Card'}}
 
-        payment.add_payment_methods(interests, {'payment_method': 'BACS'}, audience)
+        payment.add_payment_methods(interests, {'payment': 'BACS'}, audience)
         self.assertEqual(interests, {
             'Direct Debit': True,
             'Card': False,
         })
 
-        payment.add_payment_methods(interests, {'payment_method': 'GoCardless'}, audience)
+        payment.add_payment_methods(interests, {'payment': 'GoCardless'}, audience)
         self.assertEqual(interests, {
             'Direct Debit': False,
             'Card': False,
