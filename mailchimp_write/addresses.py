@@ -98,21 +98,8 @@ def add_address(merge_fields, member):
     a = addr['zip']
   else:
     a = address1(member)
-  location = None # geolocator.geocode(a, addressdetails=True)
-  if location is None:
-    print('no location found')
-    merge_fields['ADDRESS'] = a
-  else:
-    # print('augmented address')
-    retrieved_address = location.raw['address']
-    if addr['zip'] == '' and 'postcode' in retrieved_address:
-      member['Postcode'] = retrieved_address['postcode']
-    if addr['city'] == '':
-      if 'city' in retrieved_address:
-        member['Town'] = retrieved_address['city']
-      elif 'suburb' in retrieved_address:
-        member['Town'] = retrieved_address['suburb']
-    merge_fields['ADDRESS'] = address(member)
+  print('no location found')
+  merge_fields['ADDRESS'] = a
 
 
 def empty_address():
