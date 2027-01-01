@@ -24,7 +24,7 @@ class SyncPureFunctionTests(unittest.TestCase):
             'year_joined': '2020',
             'interests': ['BC'],
             'area': 'NE',
-            'membership_type': 'Single',
+            'type': 'Single',
             'status': 'Active',
             'payment': 'BACS',
             'younger_member': False,
@@ -84,7 +84,7 @@ class SyncPureFunctionTests(unittest.TestCase):
     def test_add_membership_types_defaults_missing_type_to_single(self):
         interests = {}
         member = dict(self.member)
-        member['membership_type'] = None
+        member['type'] = None
         sync.add_membership_types(interests, member, self.audience_data)
         self.assertEqual(interests, {'Single Interest': True})
 

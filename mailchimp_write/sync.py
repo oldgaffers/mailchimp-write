@@ -58,12 +58,12 @@ def add_membership_types(interests, member, audience_data):
   membership_types = audience_data['Membership Type']
   for k,v in membership_types.items():
     interests[v] = False
-  if member['membership_type'] == None:
+  if member['type'] == None:
     interests[membership_types['Single']] = True
-  elif member['membership_type'] == '':
+  elif member['type'] == '':
     interests[membership_types['Single']] = True
   else:
-    interests[membership_types[member['membership_type']]] = True
+    interests[membership_types[member['type']]] = True
 
 def add_statuses(interests, member, audience_data):
   if member['status'] == 'Deceased':
@@ -71,9 +71,9 @@ def add_statuses(interests, member, audience_data):
   statuses = audience_data['Status']
   for k,v in statuses.items():
     interests[v] = False
-  if member['membership_type'] == None:
+  if member['type'] == None:
     interests[statuses['Not Paid']] = True
-  elif member['membership_type'] == '':
+  elif member['type'] == '':
     interests[statuses['Not Paid']] = True
   else:
     interests[statuses[member['status']]] = True

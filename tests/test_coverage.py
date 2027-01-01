@@ -299,7 +299,7 @@ class AdditionalSyncTests(unittest.TestCase):
 
     def test_add_statuses_uses_not_paid_for_missing_status(self):
         interests = {}
-        member = {'status': 'Unknown', 'membership_type': None}
+        member = {'status': 'Unknown', 'type': None}
         audience = {'Status': {'Not Paid': 'Not Paid Interest', 'Active': 'Active Interest'}}
         sync.add_statuses(interests, member, audience)
         self.assertEqual(interests, {
@@ -564,14 +564,14 @@ class RemainingCoverageTests(unittest.TestCase):
 
         sync.add_membership_types(
             {},
-            {'membership_type': ''},
+            {'type': ''},
             {'Membership Type': {'Single': 'Single Interest'}},
         )
 
         interests = {}
         sync.add_statuses(
             interests,
-            {'status': 'Deceased', 'membership_type': None},
+            {'status': 'Deceased', 'type': None},
             {'Status': {'Active': 'Active Interest'}},
         )
         self.assertEqual(interests, {})
@@ -579,7 +579,7 @@ class RemainingCoverageTests(unittest.TestCase):
         interests = {}
         sync.add_statuses(
             interests,
-            {'status': 'Active', 'membership_type': None},
+            {'status': 'Active', 'type': None},
             {'Status': {'Not Paid': 'Not Paid Interest'}},
         )
         self.assertEqual(interests, {'Not Paid Interest': True})
@@ -587,7 +587,7 @@ class RemainingCoverageTests(unittest.TestCase):
         empty_membership_status = {}
         sync.add_statuses(
             empty_membership_status,
-            {'status': 'Active', 'membership_type': ''},
+            {'status': 'Active', 'type': ''},
             {'Status': {'Not Paid': 'Not Paid Interest'}},
         )
         self.assertEqual(empty_membership_status, {'Not Paid Interest': True})
