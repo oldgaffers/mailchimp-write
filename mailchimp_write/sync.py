@@ -89,10 +89,10 @@ def build_data(member, audience_data):
     primary = audience_data.get('Family Member', {}).get('Primary', True);
     use_email = audience_data.get('Contact Method', {}).get('Email', False);
     interests = {
-       'younger_member': member.get('younger_member', False),
-       'small_boats': member.get('smallboats', member.get('Trailer', False)), # Small Boat Events
-       'primary': member['primary'] or member['primary'] == None, # Family Member
-       'use_email': member['email'] != '' # contact via email
+       younger_member: member.get('younger_member', False),
+       small_boats: member.get('smallboats', member.get('Trailer', False)), # Small Boat Events
+       primary: member['primary'] or member['primary'] == None, # Family Member
+       use_email: member['email'] != '' # contact via email
     }
     add_payment_methods(interests, member, audience_data)
     add_area(interests, member, audience_data)
