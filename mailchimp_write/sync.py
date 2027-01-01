@@ -31,26 +31,26 @@ def AreaMap(a):
   }[a]
 
 def add_joined(merge_fields, member):
-  if member['Year Joined'] == '':
+  if member['year_joined'] == '':
     merge_fields['JOINED'] = ''
-  elif member['Year Joined'] == None:
+  elif member['year_joined'] == None:
     merge_fields['JOINED'] = ''
   else:
-    merge_fields['JOINED'] = f"{member['Year Joined']}-01-01"
+    merge_fields['JOINED'] = f"{member['year_joined']}-01-01"
 
 def add_area(interests, member, audience_data):
   if 'Area' not in audience_data:
     print('BAD audience data')
     return
   areas = audience_data['Area']
-  mia = member['Interest Areas']
+  mia = member['interests']
   if isinstance(mia, list):
     ia = set([AreaMap(a) for a in mia])
   elif mia.strip() == '':
     ia = set()
   else:
-    ia = set([AreaMap(a) for a in member['Interest Areas'].split(',')])
-  ia.add(member['Area'])
+    ia = set([AreaMap(a) for a in member['interests'].split(',')])
+  ia.add(member['area'])
   for area in areas:
     interests[areas[area]] = area in ia
 
@@ -58,25 +58,25 @@ def add_membership_types(interests, member, audience_data):
   membership_types = audience_data['Membership Type']
   for k,v in membership_types.items():
     interests[v] = False
-  if member['Membership Type'] == None:
+  if member['membership_type'] == None:
     interests[membership_types['Single']] = True
-  elif member['Membership Type'] == '':
+  elif member['membership_type'] == '':
     interests[membership_types['Single']] = True
   else:
-    interests[membership_types[member['Membership Type']]] = True
+    interests[membership_types[member['membership_type']]] = True
 
 def add_statuses(interests, member, audience_data):
-  if member['Status'] == 'Deceased':
+  if member['status'] == 'Deceased':
     return
   statuses = audience_data['Status']
   for k,v in statuses.items():
     interests[v] = False
-  if member['Membership Type'] == None:
+  if member['membership_type'] == None:
     interests[statuses['Not Paid']] = True
-  elif member['Membership Type'] == '':
+  elif member['membership_type'] == '':
     interests[statuses['Not Paid']] = True
   else:
-    interests[statuses[member['Status']]] = True
+    interests[statuses[member['status']]] = True
 
 def boolToMailchimpBool(val):
   if val:
@@ -89,24 +89,24 @@ def build_data(member, audience_data):
     primary = audience_data.get('Family Member', {}).get('Primary', True);
     use_email = audience_data.get('Contact Method', {}).get('Email', False);
     interests = {
-       younger_member: member.get('Younger Member', False),
-       small_boats: member.get('Smallboats', member.get('Trailer', False)), # Small Boat Events
-       primary: member['Primary'] or member['Primary'] == None, # Family Member
-       use_email: member['Email'] != '' # contact via email
+       'younger_member': member.get('younger_member', False),
+       'small_boats': member.get('smallboats', member.get('Trailer', False)), # Small Boat Events
+       'primary': member['primary'] or member['primary'] == None, # Family Member
+       'use_email': member['email'] != '' # contact via email
     }
     add_payment_methods(interests, member, audience_data)
     add_area(interests, member, audience_data)
     add_membership_types(interests, member, audience_data)
     add_statuses(interests, member, audience_data)
     merge_fields = {
-        'SALUTATION': member['Salutation'], 
-        'FNAME': member['Firstname'].strip(),
-        'LNAME': member['Lastname'].strip(),
+        'SALUTATION': member['salutation'], 
+        'FNAME': member['firstname'].strip(),
+        'LNAME': member['lastname'].strip(),
         'PHONE': '', # member['Telephone'],
         'MOBILE': '', # member['Mobile'],
         'ADDRESS': empty_address(),
-        'MEMBER': int(member['Member Number']),
-        'REASON': member['Reason For Joining'],
+        'MEMBER': int(member['membership']),
+        'REASON': member['reason_for_joining'],
         'GOLD': int(member['ID']),
         'GDPR': boolToMailchimpBool(member['GDPR'])
     }
@@ -139,7 +139,7 @@ def mc_key(email):
 
 def entries_for_member(client, list, member):
   r = []
-  matches = search(client, list, f'{member["Firstname"]} {member["Lastname"]}')
+  matches = search(client, list, f'{member["firstname"]} {member["lastname"]}')
   id = int(member['ID'])
   for match in matches:
     match_id = match['merge_fields']['GOLD']
@@ -174,17 +174,16 @@ def add(client, list, email, member, audience_data):
     print(error.text)
     if e['title'] == 'Invalid Resource':
       e = json.loads(error.text)
-      # print(f'{e["title"]} adding {member["ID"]} {member["Lastname"]} {email}, {e["detail"]}')
       if 'errors' in e:
         print(e['errors'])
       try:
         address = data['merge_fields']['ADDRESS']
         del data['merge_fields']['ADDRESS']
         response = client.lists.add_list_member(list, data)
-        # print(f'added {member["Email"]} omitting invalid address {address}')
+        # print(f'added {member["email"]} omitting invalid address {address}')
       except ApiClientError as error:
         e = json.loads(error.text)
-        # print(f'{e["title"]} adding {member["ID"]} {member["Lastname"]} {email}')
+        print(f'{e["title"]} adding {member["ID"]} {member["lastname"]} {email}')
         return
     elif e['title'] == 'Resource Not Found':
       print(f'{e["title"]} for {member["ID"]}')
@@ -286,7 +285,7 @@ def crud(client, list, member):
   if member['ID'] == '':
     print('bad member data', json.dumps(member))
     return
-  email = member['Email'].lower().strip()
+  email = member['email'].lower().strip()
   if '@' not in email:
     return
   try:
@@ -296,7 +295,7 @@ def crud(client, list, member):
     print(f'error getting data for member with GOLD ID {member["ID"]}: {json.loads(error.text)}')
   audience_data = get_audience_data(client, list, member)
   if response['status'] in ['missing', 'archived']:
-    if member['Status'] in ['Left OGA', 'Deceased']:
+    if member['status'] in ['Left OGA', 'Deceased']:
       archive(client, list, member)
       # print('no change to ex member', email)
     else:
@@ -304,7 +303,7 @@ def crud(client, list, member):
   else:
     if response['status'] != 'subscribed':
       print(f'unknown response {response['status']} fetching existing data for member with GOLD ID {member["ID"]}')
-    if member['Status'] in ['Left OGA', 'Deceased']:
+    if member['status'] in ['Left OGA', 'Deceased']:
       archive(client, list, member)
     else:
       update_if_changed(client, list, email, member, response, audience_data)
@@ -313,7 +312,7 @@ def audit(client, list, member, fix=False):
   if member['ID'] == '':
     print('audit bad member data', json.dumps(member))
     return
-  email = member['Email'].lower().strip()
+  email = member['email'].lower().strip()
   if '@' not in email:
     return
   try:
@@ -326,8 +325,8 @@ def audit(client, list, member, fix=False):
     print(f"audit {email} id {member['ID']} mailchimp status {response['status']}")
     return
   else:
-    if member['Status'] in ['Left OGA', 'Deceased']:
-      print(f"audit should archive {email} {member['Status']}")
+    if member['status'] in ['Left OGA', 'Deceased']:
+      print(f"audit should archive {email} {member['status']}")
       return
   data = build_data(member, audience_data)
   changed, changes = has_changed(response, data)
@@ -345,9 +344,9 @@ def getlistid(client, name):
       return l['id']
 
 def archive(client, list, member):
-  if '@' not in member['Email']:
+  if '@' not in member['email']:
     print(f'Archive requested but email address not valid for member with GOLD ID {member["ID"]}')
-  email = member['Email'].lower().strip()
+  email = member['email'].lower().strip()
   hash = hashlib.md5(email.lower().encode('utf-8')).hexdigest()
   try:
     r = client.lists.delete_list_member(list, hash)
